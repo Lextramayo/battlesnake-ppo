@@ -1,0 +1,9 @@
+# Python 3.10+
+numpy>=1.24
+pandas            # the rule bot opponent (1_rule_based) uses it
+gymnasium==1.2.3
+torch             # CPU build is enough
+stable-baselines3==2.7.1
+sb3-contrib==2.7.1
+matplotlib        # learning-curve figures (plot_curves.py)
+hisss==1.3.0      # optional: only for the older 15x15 env (--env hisss) and some tests

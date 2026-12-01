@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+*.DS_Store
+.vscode/
+.idea/
+venv/
+.venv/
+
+# Training outputs: keep best.zip, progress.csv and args.json per run, plus the battle model
+final_project/runs_ppo/*/selfplay/*
+!final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip
+final_project/runs_ppo/*/step_*.zip
+final_project/runs_ppo/*/last.zip
+final_project/runs_ppo/*/MaskablePPO_*/
+
+# Timestamped evaluation output; rename a CSV to keep it
+final_project/results/eval_2*.csv
+
+# The official Battlesnake CLI binary (download it, see README)
+battlesnake/

@@ -1,0 +1,198 @@
+# Battlesnake PPO agent (Battlesnakes and Battlesnakes Blackout)
+
+A deep reinforcement learning snake for the Game AI in Practice semester project. It is trained with
+PPO (MaskablePPO from sb3-contrib) on the Project Guide setting: 11x11 board, 4-snake free-for-all against
+3 different opponents, 500 ms per move, with the full board visible (**Battlesnakes**) or only cells within
+5 tiles of the head (**Battlesnakes Blackout**).
+
+**Battle model:** `ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1`
+(200 games on seeds 20000+ against rule, space and random_safe: 32% wins on the full board, 45% in Blackout).
+
+Every command below runs from this folder (the repository root) with `python -m final_project.<module>`.
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+python -m unittest discover -s final_project/tests -t .
+```
+
+## Quick start
+
+```bash
+# Play the battle model against the baselines, full board and Blackout, 100 games each
+python -m final_project.evaluate --agents "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" rule space random_safe --games 100 --radius full blackout --enforce-timeout
+
+# Serve it over the Battlesnake HTTP API (for the battle or the official CLI)
+python -m final_project.serve --agent "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" --port 8000
+
+# Train a new model (version 2 settings; 1M steps take about 45 minutes on 8 CPU processes)
+python -m final_project.blackout.train_ppo --name ppo_new_s0 --env course --radius blackout --frames 3 --seed 0 --steps 1000000 --self-play-every 100000 --self-play-prob 0.3 --reward-step 0.002 --reward-space 0.01 --reward-h2h 0.3 --reward-food 0.1
+
+# Learning curves from the saved runs (PNG + PDF in final_project/results/figures/)
+python -m final_project.blackout.plot_curves
+```
+
+To watch games in a browser, download the official Battlesnake CLI into `battlesnake/` (it is not
+included) and point it at `serve.py`, e.g.
+`battlesnake play -W 11 -H 11 --name ppo --url http://127.0.0.1:8000 --browser`.
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `final_project/blackout/` | **The PPO agent** |
+| `  common.py` | Reads a /move request into a `View`; `FogMemory`; safe moves, blocked cells, head danger, flood fill |
+| `  encode.py` | Network input: head-centred grids (14 channels + 3 per extra frame), `FrameHistory`, action mask |
+| `  network.py` | `BlackoutCNN` feature extractor and policy/value heads |
+| `  course_env.py` | Gymnasium training env on the course engine (11x11, full or Blackout, 3 different opponents, rewards, self-play seats) |
+| `  hisss_env.py` | Older 15x15 env on the hisss simulator (also defines the default rewards) |
+| `  opponents.py` | Training opponents and the self-play `OpponentPool` |
+| `  train_ppo.py` | Training script (MaskablePPO, 8 parallel envs, checks every 100k steps, self-play snapshots, warm start) |
+| `  evaluate_ppo.py` | Quick evaluation inside the training env |
+| `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`) |
+| `  plot_curves.py` | Learning-curve figures from `progress.csv` |
+| `  README.md` | Step-by-step notes on the PPO design |
+| `final_project/agents/` | Agent interface and registry (`make_agent("name:key=value")`); `ppo_agent.py` registers `ppo`; `baselines.py` (random, random_safe, space), `legacy.py` (rule), `mcts_agent.py` and `dqn_agent.py` as opponents |
+| `final_project/core/` | Battlesnake rules engine, Blackout visibility, board helpers, memory and features used by the opponents |
+| `final_project/sim/` | Plays one seeded local game between any agents |
+| `final_project/rl/network.py` | Loader for the DQN opponent's network |
+| `final_project/evaluate.py` | Many-game evaluation: win rate, placement, length, death causes, ms per move, CSV output |
+| `final_project/serve.py` | Serves any agent over the Battlesnake HTTP API |
+| `final_project/models/` | DQN opponent models (`dqn_fo`, `dqn_po`) for held-out evaluation |
+| `final_project/tests/test_blackout.py` | Tests for the encoder, memory, frames, envs, warm start and safety filter |
+| `final_project/runs_ppo/` | Trained models: `best.zip`, `progress.csv`, `args.json` per run |
+| `final_project/results/` | Evaluation CSVs and figures |
+| `1_rule_based/` | The rule-based opponent (`rule`) |
+
+`agents/mcts_agent.py` is a copy of the MCTS team's agent, used here only as an opponent. Do not edit it in
+this repo; changes belong in the MCTS code. Copy their final version over it before the final evaluation.
+
+## Where to make changes
+
+Testing needs no code changes: training and evaluation are controlled by command-line flags. Code changes
+belong in `final_project/blackout/` (plus a test).
+
+| To change | Edit | Notes |
+| --- | --- | --- |
+| A new kind of reward | `course_env.py` `step()` (where the reward is summed), a new `--reward-...` flag in `train_ppo.py`, its default (0) in `DEFAULT_REWARDS` in `hisss_env.py` | Default 0 keeps old runs reproducible |
+| What the snake sees | `encode.py`: `CHANNELS` and `encode()` | Change `ENCODING_VERSION` so old models are not loaded with the wrong input |
+| The network | `network.py`: `BlackoutCNN`, `POLICY_KWARGS` | |
+| Play-time safety rules | `ppo_agent.py`: `safety_mask()` | Add new levels (e.g. `safety=2`); keep `safety=0` unchanged |
+| Opponent types | `opponents.py` (most opponent changes are just `--pool` / self-play flags) | |
+| Tests | `tests/test_blackout.py` | One test per new feature; run all tests before pushing |
+
+Flags only, no code: `--steps`, `--frames`, `--reward-food/step/space/h2h`, `--lr`, `--batch`, `--epochs`,
+`--ent-coef`, `--gamma`, `--self-play-every/prob/keep`, `--pool`, `--init-from`, `--radius full|blackout`, `--seed`.
+
+Do not edit `core/`, `sim/`, `evaluate.py`, `serve.py` or the other agents: they are the shared rules and the
+measuring tool, and changing them makes new results incomparable with earlier ones and with MCTS.
+
+Rules for experiments: give runs your own prefix (`ppoL_...`, `ppoA_...`, `ppoB_...`) and never overwrite `ppo_fo_*` or
+`ppo2_*`; change one thing per experiment; train 3 seeds; evaluate with 100 games on seeds 10000+ against
+rule, space, random_safe with `--radius full blackout --enforce-timeout --csv <name>.csv`, and compare with
+version 2 evaluated on the same computer.
+
+## Trained models
+
+| Run | Trained on | Settings | Seeds |
+| --- | --- | --- | --- |
+| `ppo_fo_s0..s2` | Full board | Version 1: apple reward 0.02 | 0, 1, 2 |
+| `ppo2_fo_s0..s2` | Full board | Version 2: apple reward 0.1, 1 frame | 0, 1, 2 |
+| `ppo2_po_s0..s2` | Blackout | Version 2: apple reward 0.1, 3 frames | 0, 1, 2 |
+
+All runs: 1M steps, 8 parallel envs, self-play snapshot every 100k steps (seat probability 0.3),
+rewards placement {1: +1.0, 2: +0.4, 3: -0.6, 4: -1.0}, survival 0.002/turn, space 0.01, head-to-head win 0.3.
+Exact settings are in each run's `args.json`.
+
+## Results (100 games per model on seeds 10000+, mean over 3 seeds, points: 2 win / 1 second)
+
+| Model group | Full board | Blackout |
+| --- | --- | --- |
+| Version 1 full (`ppo_fo`) | 0.79 | 0.48 |
+| Version 2 full (`ppo2_fo`) | 0.68 | 0.69 |
+| Version 2 Blackout (`ppo2_po`) | 0.57 | 0.75 |
+| Version 2 full + safety filter | 0.90 | 0.95 |
+| Version 2 Blackout + safety filter | 0.77 | 0.95 |
+
+Raw results: `final_project/results/eval_*.csv`, `safety_test/`, `select/` (48 checkpoints) and `confirm/`
+(top 4 on 200 new games). Games are not bit-for-bit repeatable across machines; compare models evaluated
+on the same machine.
+
+## Progress so far (1 December)
+
+- [x] Course-format training env (11x11, 4 snakes, 3 different opponents, full board and Blackout)
+- [x] Self-play opponent pool and reward shaping (placement first, plus apple, survival, space, head-to-head)
+- [x] Memory under fog: fog-memory channels and frame stacking (`--frames`)
+- [x] Version 1 (apple 0.02) and version 2 (apple 0.1) trained, 3 seeds each, full board and Blackout
+- [x] 100-game evaluations of all 9 models on both boards
+- [x] Play-time safety filter (`safety=1`): roughly doubles the win rate
+- [x] Model selection: 48 checkpoints tested, top 4 confirmed on 200 new games; battle model chosen
+- [x] Learning-curve figures; tests for every component
+
+Findings: the bigger apple reward fixed Blackout (0.48 to 0.69 points per game) but not the full board; a
+model trained in Blackout is best in Blackout; a full-board model transfers to Blackout without loss; the
+40-game training checks overstate scores; the main remaining weakness is losing head-to-head fights.
+
+## To do: work split (3 people)
+
+Each person has one code change, about 7 hours of training (run overnight, one run at a time per computer)
+and a share of the report. Use your own run prefix so nobody overwrites anyone else's runs.
+
+| | Lexine (`ppoL_`) | Person 2 (`ppoA_`) | Person 3 (`ppoB_`) |
+| --- | --- | --- | --- |
+| Theme | Battle, model selection, longer training | Fighting and transfer | Memory and safety in training |
+| Code change | 2-move safety filter (`safety=2`) | Head-on risk penalty reward | Safety filter applied during training |
+| Training | 3M-step runs, 3 seeds (about 7 h) | Penalty runs + fine-tuning + reward ablation (about 7 h) | Frames 1 and 5 + train-with-filter (about 7 h) |
+| Report | Intro and research questions, PPO method, battle and model selection, submission zip | Blackout transfer section, PPO vs MCTS, limitations | Memory and reward experiments, learning-curve figures, references |
+
+### Lexine
+- [ ] Agree the research questions with the group; confirm the MCTS agent is the group's search agent
+- [ ] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
+      with a test; evaluate it on the existing `ppo2_` models (no training)
+- [ ] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`, about 2.25 h each), and compare with the 1M runs
+- [ ] Re-run model selection on the new runs (checkpoints, then confirm the top ones on 200 new games) and
+      update the battle model if a new one is better
+- [ ] Test the battle setup with `serve.py` and the official CLI (move time under 500 ms with network delay)
+- [ ] Report: introduction and research questions, PPO method section, battle model and model selection
+- [ ] Build the submission zip (code plus `best.zip`, `progress.csv`, `args.json` per run and the battle model)
+
+### Person 2
+- [ ] Code: head-on risk penalty: a `--reward-h2h-risk` flag (default 0) that subtracts a small amount when the
+      snake moves next to the head of an equal or longer opponent (`course_env.py`, `train_ppo.py`,
+      `DEFAULT_REWARDS`), with a test
+- [ ] Train it in Blackout, 3 seeds (`ppoA_h2hrisk_s0..s2`, about 45 min each)
+- [ ] Fine-tune each `ppo2_fo` model in Blackout for 300k steps (`--init-from runs_ppo/ppo2_fo_sX/best.zip
+      --radius blackout --frames 1 --steps 300000`, `ppoA_ft_s0..s2`) to measure whether transfer saves training time
+- [ ] Reward ablation, version 2 with one reward off at a time: `--reward-space 0`, `--reward-h2h 0`,
+      `--reward-step 0` (`ppoA_nospace_s0` etc.)
+- [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
+- [ ] PPO vs the final MCTS on both boards (after copying in the MCTS team's final `mcts_agent.py`)
+- [ ] Report: Blackout transfer section (zero-shot, trained in Blackout, fine-tuned; performance and training
+      time), PPO vs MCTS, limitations
+
+### Person 3
+- [ ] Code: an env option that applies `safety_mask()` to the action mask during training (default off),
+      with a test
+- [ ] Train with it, 3 seeds (`ppoB_trainsafe_s0..s2`): does the network learn better habits or rely on the filter?
+- [ ] Memory under fog: Blackout with `--frames 1` and `--frames 5`, 3 seeds each (`ppoB_f1_s*`, `ppoB_f5_s*`),
+      compared with `ppo2_po` (3 frames); the 1-frame run also separates vision from memory
+- [ ] Learning-curve figures for every experiment with `plot_curves.py` (mean and spread over seeds)
+- [ ] Report: memory and reward experiments (with Person 2's ablation results), figures, references
+
+Everyone: evaluate every new model the same way (100 games, seeds 10000+, rule space random_safe,
+`--radius full blackout --enforce-timeout`, with and without `safety=1`), share the CSVs and `progress.csv`
+files, and run the tests before pushing.
+
+Full plan and background notes: see the group's handover and experiment-notes documents.
+
+## Credits
+
+* Battlesnake starter code and rules: Battlesnake Inc. (MIT licence, see `LICENSE`).
+* `1_rule_based/`: the course's Exercise 1 rule-based snake, used as an opponent.
+* `final_project/core`, `sim`, `agents` (except `ppo_agent.py`), `evaluate.py`, `serve.py`, `rl/network.py`:
+  the project's shared game layer, also used by the MCTS and DQN agents.
+* `final_project/blackout/`, `agents/ppo_agent.py`, `tests/test_blackout.py`: the PPO agent (this work).
+* Libraries: Stable-Baselines3 and sb3-contrib (MaskablePPO), PyTorch, Gymnasium, hisss.
