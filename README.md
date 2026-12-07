@@ -136,30 +136,32 @@ Findings: the bigger apple reward fixed Blackout (0.48 to 0.69 points per game) 
 model trained in Blackout is best in Blackout; a full-board model transfers to Blackout without loss; the
 40-game training checks overstate scores; the main remaining weakness is losing head-to-head fights.
 
-## To do: work split (3 people)
+## To do: work split (PPO team: Lexine, Anja, Dino)
 
 Each person has one code change, about 7 hours of training (run overnight, one run at a time per computer)
 and a share of the report. Use your own run prefix so nobody overwrites anyone else's runs.
 
-| | Lexine (`ppoL_`) | Person 2 (`ppoA_`) | Person 3 (`ppoB_`) |
+| | Lexine (`ppoL_`) | Anja (`ppoA_`) | Dino (`ppoB_`) |
 | --- | --- | --- | --- |
 | Theme | Battle, model selection, longer training | Fighting and transfer | Memory and safety in training |
 | Code change | 2-move safety filter (`safety=2`) | Head-on risk penalty reward | Safety filter applied during training |
 | Training | 3M-step runs, 3 seeds (about 7 h) | Penalty runs + fine-tuning + reward ablation (about 7 h) | Frames 1 and 5 + train-with-filter (about 7 h) |
-| Report | Intro and research questions, PPO method, battle and model selection, submission zip | Blackout transfer section, PPO vs MCTS, limitations | Memory and reward experiments, learning-curve figures, references |
+| Report | Abstract, 3.5 Transfer (PPO), 4.1 Training and model selection (PPO), submission zip | Ch. 1 Introduction, 3.3 Deep RL agent, PPO sentences in Ch. 2 | 4.2 Absolute performance, Ch. 5 PPO results |
 
 ### Lexine
-- [ ] Agree the research questions with the group; confirm the MCTS agent is the group's search agent
+- [ ] Agree the research questions with Anja and the MCTS team (Nicon, Alexander)
 - [ ] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
       with a test; evaluate it on the existing `ppo2_` models (no training)
 - [ ] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`, about 2.25 h each), and compare with the 1M runs
 - [ ] Re-run model selection on the new runs (checkpoints, then confirm the top ones on 200 new games) and
       update the battle model if a new one is better
 - [ ] Test the battle setup with `serve.py` and the official CLI (move time under 500 ms with network delay)
-- [ ] Report: introduction and research questions, PPO method section, battle model and model selection
+- [ ] Report: 3.5 Transfer to Blackout (PPO part: what breaks, FogMemory and frames, PPO_po vs PPO_fo,
+      Anja's fine-tune results, training time), 4.1 (learning curves, v1 vs v2, fo vs po, model selection);
+      abstract last
 - [ ] Build the submission zip (code plus `best.zip`, `progress.csv`, `args.json` per run and the battle model)
 
-### Person 2
+### Anja
 - [ ] Code: head-on risk penalty: a `--reward-h2h-risk` flag (default 0) that subtracts a small amount when the
       snake moves next to the head of an equal or longer opponent (`course_env.py`, `train_ppo.py`,
       `DEFAULT_REWARDS`), with a test
@@ -168,25 +170,44 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
       --radius blackout --frames 1 --steps 300000`, `ppoA_ft_s0..s2`) to measure whether transfer saves training time
 - [ ] Reward ablation, version 2 with one reward off at a time: `--reward-space 0`, `--reward-h2h 0`,
       `--reward-step 0` (`ppoA_nospace_s0` etc.)
-- [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
-- [ ] PPO vs the final MCTS on both boards (after copying in the MCTS team's final `mcts_agent.py`)
-- [ ] Report: Blackout transfer section (zero-shot, trained in Blackout, fine-tuned; performance and training
-      time), PPO vs MCTS, limitations
+- [ ] Send the fine-tune and ablation results to Lexine (3.5) and Dino (Ch. 5)
+- [ ] Report: Ch. 1 Introduction and research questions (with Lexine and the MCTS team), 3.3 Deep RL agent
+      (network layout, PPO settings, reward function, training process, seeds, checkpoints, self-play),
+      PPO sentences of the methods paragraph in Ch. 2
 
-### Person 3
+### Dino
 - [ ] Code: an env option that applies `safety_mask()` to the action mask during training (default off),
       with a test
 - [ ] Train with it, 3 seeds (`ppoB_trainsafe_s0..s2`): does the network learn better habits or rely on the filter?
 - [ ] Memory under fog: Blackout with `--frames 1` and `--frames 5`, 3 seeds each (`ppoB_f1_s*`, `ppoB_f5_s*`),
       compared with `ppo2_po` (3 frames); the 1-frame run also separates vision from memory
 - [ ] Learning-curve figures for every experiment with `plot_curves.py` (mean and spread over seeds)
-- [ ] Report: memory and reward experiments (with Person 2's ablation results), figures, references
+- [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
+- [ ] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards (after copying in
+      the MCTS team's final `mcts_agent.py`); win rate, survival, decision time, games and seeds
+- [ ] Send the frames 1/5 results to Lexine (4.1)
+- [ ] Report: 4.2 Absolute performance, Ch. 5 PPO results (with Anja's ablation results), and the PPO vs MCTS
+      comparison paragraph together with Nicon
 
 Everyone: evaluate every new model the same way (100 games, seeds 10000+, rule space random_safe,
 `--radius full blackout --enforce-timeout`, with and without `safety=1`), share the CSVs and `progress.csv`
 files, and run the tests before pushing.
 
 Full plan and background notes: see the group's handover and experiment-notes documents.
+
+
+## Report sections (whole group)
+
+| Person | Team | Report sections |
+| --- | --- | --- |
+| Lexine | PPO | Abstract, 3.5 Transfer (PPO part), 4.1 Model selection (PPO part) |
+| Anja | PPO | Ch. 1 Introduction, 3.3 Deep RL agent, PPO sentences in Ch. 2 |
+| Dino | PPO | 4.2 Absolute performance, Ch. 5 PPO results |
+| Alexander | MCTS | 3.4 Search agent, 3.5 and 4.1 MCTS parts |
+| Nicon | MCTS | Ch. 2 Background, Ch. 3 overview, 3.1 State representation, 3.2 Baselines, Ch. 5 MCTS results, Ch. 6 Conclusion |
+
+Already drafted: Ch. 2 (rules and Blackout), 3.1 and 3.2 (random_safe baseline). The paper is the group's
+LaTeX file; owners are marked in comments and open parts with `\todo{}`.
 
 ## Credits
 
