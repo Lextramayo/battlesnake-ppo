@@ -95,7 +95,7 @@ def _convert(value: str):
 
 def _load_builtin():
     # Importing the modules runs their @register decorators.
-    from . import baselines, mcts_agent, legacy, dqn_agent, ppo_agent  # noqa: F401
+    from . import baselines, mcts_agent, legacy, dqn_agent, ppo_agent, http_agent  # noqa: F401
 
 
 def load_module_from_folder(folder: str, filename: str, alias: str):

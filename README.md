@@ -55,20 +55,21 @@ included) and point it at `serve.py`, e.g.
 | `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`) |
 | `  plot_curves.py` | Learning-curve figures from `progress.csv` |
 | `  README.md` | Step-by-step notes on the PPO design |
-| `final_project/agents/` | Agent interface and registry (`make_agent("name:key=value")`); `ppo_agent.py` registers `ppo`; `baselines.py` (random, random_safe, space), `legacy.py` (rule), `mcts_agent.py` and `dqn_agent.py` as opponents |
+| `final_project/agents/` | Agent interface and registry (`make_agent("name:key=value")`); `ppo_agent.py` registers `ppo`; `baselines.py` (random, random_safe, space), `legacy.py` (rule), `mcts_agent.py` and `dqn_agent.py` as opponents; `http_agent.py` plays any Battlesnake server by URL (the MCTS team's snakes) |
 | `final_project/core/` | Battlesnake rules engine, Blackout visibility, board helpers, memory and features used by the opponents |
 | `final_project/sim/` | Plays one seeded local game between any agents |
 | `final_project/rl/network.py` | Loader for the DQN opponent's network |
 | `final_project/evaluate.py` | Many-game evaluation: win rate, placement, length, death causes, ms per move, CSV output |
 | `final_project/serve.py` | Serves any agent over the Battlesnake HTTP API |
 | `final_project/models/` | DQN opponent models (`dqn_fo`, `dqn_po`) for held-out evaluation |
-| `final_project/tests/test_blackout.py` | Tests for the encoder, memory, frames, envs, warm start and safety filter |
+| `final_project/tests/` | `test_blackout.py`: encoder, memory, frames, envs, warm start, safety filter; `test_http_agent.py`: the `http` agent |
 | `final_project/runs_ppo/` | Trained models: `best.zip`, `progress.csv`, `args.json` per run |
 | `final_project/results/` | Evaluation CSVs and figures |
 | `1_rule_based/` | The rule-based opponent (`rule`) |
 
-`agents/mcts_agent.py` is a copy of the MCTS team's agent, used here only as an opponent. Do not edit it in
-this repo; changes belong in the MCTS code. Copy their final version over it before the final evaluation.
+`agents/mcts_agent.py` is an early MCTS opponent, kept for training and held-out tests. The MCTS team's
+real agents live in their own repo ([ANicon111/snake-mcts](https://github.com/ANicon111/snake-mcts)) and run
+as web servers; play them here with the `http` agent (see *Shared evaluation with the MCTS team*).
 
 ## Where to make changes
 
@@ -183,8 +184,9 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
       compared with `ppo2_po` (3 frames); the 1-frame run also separates vision from memory
 - [ ] Learning-curve figures for every experiment with `plot_curves.py` (mean and spread over seeds)
 - [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
-- [ ] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards (after copying in
-      the MCTS team's final `mcts_agent.py`); win rate, survival, decision time, games and seeds
+- [ ] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards, with the MCTS
+      snakes as `http` agents (see *Shared evaluation with the MCTS team*); win rate, survival, decision time,
+      games and seeds
 - [ ] Send the frames 1/5 results to Lexine (4.1)
 - [ ] Report: 4.2 Absolute performance, Ch. 5 PPO results (with Anja's ablation results), and the PPO vs MCTS
       comparison paragraph together with Nicon
@@ -195,6 +197,35 @@ files, and run the tests before pushing.
 
 Full plan and background notes: see the group's handover and experiment-notes documents.
 
+
+## Shared evaluation with the MCTS team
+
+The Project Guide compares both agents on the same setting: 11x11, 4 snakes, 3 different opponents, 500 ms,
+full board and Blackout (radius 5). The MCTS team's snakes are web servers in their repo and their own runner
+plays 1 vs 1, so the 4-snake games for 4.2 and Chapter 5 run here, with their servers plugged in by URL.
+
+1. In the MCTS repo, start their snakes (one terminal each). On the full board use `snake_cli_mcts.py`;
+   in Blackout use `blackout/snake_blackout_combined.py` (their best Blackout agent):
+   ```bash
+   PORT=8080 python snake_cli_mcts.py                       # full board
+   PORT=8081 python blackout/snake_blackout_combined.py     # Blackout
+   ```
+   (Windows PowerShell: `$env:PORT=8080; python snake_cli_mcts.py`.)
+2. In this repo, play them against PPO and the baselines with the usual settings:
+   ```bash
+   python -m final_project.evaluate --agents "http:url=http://localhost:8080" rule space random_safe --games 100 --radius full --enforce-timeout --csv mcts_fo.csv
+   python -m final_project.evaluate --agents "http:url=http://localhost:8081" rule space random_safe --games 100 --radius blackout --enforce-timeout --csv mcts_po.csv
+   python -m final_project.evaluate --agents "http:url=http://localhost:8081" "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" rule space --games 100 --radius blackout --enforce-timeout --csv ppo_vs_mcts_po.csv
+   ```
+
+The `http` agent sends requests in the hisss / course format their servers expect (food with `spawn_turn`,
+hidden opponents as `{-1, -1}`), and never more than the masked board. If a server misses the deadline the
+snake repeats its last move, like the official engine.
+
+Agreed test setting for both teams (so the tables line up): 4 snakes, opponents rule, space, random_safe,
+100 games, seeds 10000+ (200 games on seeds 20000+ to confirm a final choice), `--radius full blackout`,
+`--enforce-timeout`; report win rate, mean placement, points (2 win, 1 second), survival turns, death causes
+and ms per move. The MCTS team's 1 vs 1 round robins stay useful for their own tuning (4.1).
 
 ## Report sections (whole group)
 
