@@ -223,3 +223,51 @@ class TestSafetyMask(unittest.TestCase):
             out = safety_mask(view, None, base)
             self.assertTrue(out.any())
             self.assertFalse((out & ~base).any())
+
+
+class TestSafetyLookahead(unittest.TestCase):
+    """``safety=2``: like ``safety=1``, and also drops moves that leave no safe next move."""
+
+    @staticmethod
+    def _corner_request():
+        # I am on the left wall heading up. A longer snake's head is at (1, 8). Going up to (0, 6)
+        # is not next to its head (so safety=1 allows it), but both next cells, (0, 7) and (1, 6),
+        # are within its 2-move reach. Going right to (1, 5) leaves (2, 5) free and out of reach.
+        return request([(0, 5), (0, 4), (0, 3)], opp_body=[(1, 8), (2, 8), (3, 8), (4, 8), (5, 8)])
+
+    def test_level1_unchanged_level2_drops_trap(self):
+        from final_project.blackout.ppo_agent import safety_mask
+        view = View(self._corner_request())
+        base = np.array(safe_moves(view))
+        self.assertEqual([MOVES[i] for i in np.flatnonzero(base)], ["up", "right"])
+        self.assertEqual([MOVES[i] for i in np.flatnonzero(safety_mask(view, None, base))], ["up", "right"])
+        self.assertEqual([MOVES[i] for i in np.flatnonzero(safety_mask(view, None, base, level=1))],
+                         ["up", "right"])
+        self.assertEqual([MOVES[i] for i in np.flatnonzero(safety_mask(view, None, base, level=2))], ["right"])
+
+    def test_shorter_opponent_is_ignored(self):
+        from final_project.blackout.ppo_agent import safety_mask
+        req = request([(0, 5), (0, 4), (0, 3), (0, 2), (0, 1), (0, 0)], opp_body=[(1, 8), (2, 8), (3, 8)])
+        view = View(req)
+        base = np.array(safe_moves(view))
+        self.assertEqual(list(safety_mask(view, None, base, level=2)), list(safety_mask(view, None, base, level=1)))
+
+    def test_falls_back_to_level1_when_nothing_passes(self):
+        from final_project.blackout.ppo_agent import safety_mask
+        # Only "up" is possible and it leads next to the longer head's 2-move reach: level 2 keeps it.
+        req = request([(0, 5), (0, 4), (0, 3)], opp_body=[(1, 7), (1, 6), (1, 5), (1, 4), (1, 3)])
+        view = View(req)
+        base = np.array(safe_moves(view))
+        self.assertEqual([MOVES[i] for i in np.flatnonzero(base)], ["up"])
+        self.assertEqual(list(safety_mask(view, None, base, level=2)), list(safety_mask(view, None, base, level=1)))
+
+    def test_level2_never_empty_and_subset_of_level1(self):
+        from final_project.blackout.ppo_agent import safety_mask
+        for req in (self._corner_request(), TestSafetyMask._request()):
+            view = View(req)
+            for bits in range(1, 16):
+                base = np.array([(bits >> i) & 1 == 1 for i in range(4)])
+                one = safety_mask(view, None, base, level=1)
+                two = safety_mask(view, None, base, level=2)
+                self.assertTrue(two.any())
+                self.assertFalse((two & ~one).any())

@@ -52,7 +52,7 @@ included) and point it at `serve.py`, e.g.
 | `  opponents.py` | Training opponents and the self-play `OpponentPool` |
 | `  train_ppo.py` | Training script (MaskablePPO, 8 parallel envs, checks every 100k steps, self-play snapshots, warm start) |
 | `  evaluate_ppo.py` | Quick evaluation inside the training env |
-| `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`) |
+| `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`, or `safety=2` to also look 2 moves ahead) |
 | `  plot_curves.py` | Learning-curve figures from `progress.csv` |
 | `  README.md` | Step-by-step notes on the PPO design |
 | `final_project/agents/` | Agent interface and registry (`make_agent("name:key=value")`); `ppo_agent.py` registers `ppo`; `baselines.py` (random, random_safe, space), `legacy.py` (rule), `mcts_agent.py` and `dqn_agent.py` as opponents; `http_agent.py` plays any Battlesnake server by URL (the MCTS team's snakes) |
@@ -81,7 +81,7 @@ belong in `final_project/blackout/` (plus a test).
 | A new kind of reward | `course_env.py` `step()` (where the reward is summed), a new `--reward-...` flag in `train_ppo.py`, its default (0) in `DEFAULT_REWARDS` in `hisss_env.py` | Default 0 keeps old runs reproducible |
 | What the snake sees | `encode.py`: `CHANNELS` and `encode()` | Change `ENCODING_VERSION` so old models are not loaded with the wrong input |
 | The network | `network.py`: `BlackoutCNN`, `POLICY_KWARGS` | |
-| Play-time safety rules | `ppo_agent.py`: `safety_mask()` | Add new levels (e.g. `safety=2`); keep `safety=0` unchanged |
+| Play-time safety rules | `ppo_agent.py`: `safety_mask()`, `lookahead_mask()` | Add new levels (e.g. `safety=3`); keep `safety=0` and `safety=1` unchanged |
 | Opponent types | `opponents.py` (most opponent changes are just `--pool` / self-play flags) | |
 | Tests | `tests/test_blackout.py` | One test per new feature; run all tests before pushing |
 
@@ -133,6 +133,12 @@ on the same machine.
 - [x] Model selection: 48 checkpoints tested, top 4 confirmed on 200 new games; battle model chosen
 - [x] Learning-curve figures; tests for every component
 
+Since then (10 December):
+
+- [x] `http` agent: plays the MCTS team's snake servers by URL in 4-snake games (see *Shared evaluation with the MCTS team*)
+- [x] `safety=2`: the `safety=1` filter plus a 2-move lookahead (see *Safety filter levels*); evaluation still to do
+- [ ] 3M-step Blackout runs `ppoL_3m_s0..s2` training (version 2 settings, only `--steps` changed)
+
 Findings: the bigger apple reward fixed Blackout (0.48 to 0.69 points per game) but not the full board; a
 model trained in Blackout is best in Blackout; a full-board model transfers to Blackout without loss; the
 40-game training checks overstate scores; the main remaining weakness is losing head-to-head fights.
@@ -151,9 +157,10 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 
 ### Lexine
 - [ ] Agree the research questions with Anja and the MCTS team (Nicon, Alexander)
-- [ ] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
-      with a test; evaluate it on the existing `ppo2_` models (no training)
-- [ ] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`, about 2.25 h each), and compare with the 1M runs
+- [x] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
+      with a test (`TestSafetyLookahead`, 4 tests)
+- [ ] Evaluate `safety=2` on the existing `ppo2_` models (no training), next to `safety=0` and `safety=1`
+- [ ] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`, about 2.5 h each; started 10 Dec), and compare with the 1M runs
 - [ ] Re-run model selection on the new runs (checkpoints, then confirm the top ones on 200 new games) and
       update the battle model if a new one is better
 - [ ] Test the battle setup with `serve.py` and the official CLI (move time under 500 ms with network delay)
@@ -194,6 +201,26 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 Everyone: evaluate every new model the same way (100 games, seeds 10000+, rule space random_safe,
 `--radius full blackout --enforce-timeout`, with and without `safety=1`), share the CSVs and `progress.csv`
 files, and run the tests before pushing.
+
+### Safety filter levels
+
+The filter runs only at play time, on top of the training mask. The network still picks the move; the
+filter only removes options and never leaves the snake without a move. Set it in the agent string, e.g.
+`ppo:model=...,safety=2`.
+
+| Level | What it removes |
+| --- | --- |
+| `safety=0` | Nothing beyond the training mask (walls and known bodies) |
+| `safety=1` | Dead ends (less room than my length) and cells next to the head of an equal or longer snake, in tiers |
+| `safety=2` | Everything `safety=1` removes, then moves with no good next move: after the move there must be a free cell that no equal or longer visible head can reach within 2 moves and that has room for my body. If no move passes, the `safety=1` result is kept |
+
+`safety=2` is cautious: bodies are assumed to stay put, and opponent reach ignores bodies. Hidden heads are not
+considered, as in `safety=1`.
+
+Evaluate it like `safety=1`, for example:
+```bash
+python -m final_project.evaluate --agents "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=2" rule space random_safe --games 100 --radius full blackout --enforce-timeout --csv ppo2_po_s0_safe2.csv
+```
 
 Full plan and background notes: see the group's handover and experiment-notes documents.
 
