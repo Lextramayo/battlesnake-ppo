@@ -18,3 +18,4 @@ final_project/results/eval_2*.csv
 
 # The official Battlesnake CLI binary (download it, see README)
 battlesnake/
+final_project/runs_ppo/ppoL_3m_s2_stopped/

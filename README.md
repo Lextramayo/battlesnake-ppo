@@ -5,8 +5,10 @@ PPO (MaskablePPO from sb3-contrib) on the Project Guide setting: 11x11 board, 4-
 3 different opponents, 500 ms per move, with the full board visible (**Battlesnakes**) or only cells within
 5 tiles of the head (**Battlesnakes Blackout**).
 
-**Battle model:** `ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1`
-(200 games on seeds 20000+ against rule, space and random_safe: 32% wins on the full board, 45% in Blackout).
+**Battle model (11 Dec):** `ppo:model=final_project/runs_ppo/ppoL_3m_s0/best.zip,safety=2`
+(200 games on seeds 20000+ against rule, space and random_safe: 1.22 points per game and 44% wins on the full
+board, 1.18 and 44% in Blackout; slowest move 19 ms). The same model plays both boards.
+Previous battle model: `ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1` (1.03 / 1.20 points).
 
 Every command below runs from this folder (the repository root) with `python -m final_project.<module>`.
 
@@ -23,10 +25,10 @@ python -m unittest discover -s final_project/tests -t .
 
 ```bash
 # Play the battle model against the baselines, full board and Blackout, 100 games each
-python -m final_project.evaluate --agents "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" rule space random_safe --games 100 --radius full blackout --enforce-timeout
+python -m final_project.evaluate --agents "ppo:model=final_project/runs_ppo/ppoL_3m_s0/best.zip,safety=2" rule space random_safe --games 100 --radius full blackout --enforce-timeout
 
 # Serve it over the Battlesnake HTTP API (for the battle or the official CLI)
-python -m final_project.serve --agent "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" --port 8000
+python -m final_project.serve --agent "ppo:model=final_project/runs_ppo/ppoL_3m_s0/best.zip,safety=2" --port 8000
 
 # Train a new model (version 2 settings; 1M steps take about 45 minutes on 8 CPU processes)
 python -m final_project.blackout.train_ppo --name ppo_new_s0 --env course --radius blackout --frames 3 --seed 0 --steps 1000000 --self-play-every 100000 --self-play-prob 0.3 --reward-step 0.002 --reward-space 0.01 --reward-h2h 0.3 --reward-food 0.1
@@ -35,9 +37,26 @@ python -m final_project.blackout.train_ppo --name ppo_new_s0 --env course --radi
 python -m final_project.blackout.plot_curves
 ```
 
-To watch games in a browser, download the official Battlesnake CLI into `battlesnake/` (it is not
-included) and point it at `serve.py`, e.g.
-`battlesnake play -W 11 -H 11 --name ppo --url http://127.0.0.1:8000 --browser`.
+### Watch games live in the browser
+
+1. Download `battlesnake_1.2.3_Windows_x86_64.tar.gz` from
+   https://github.com/BattlesnakeOfficial/rules/releases and unpack it (it is git-ignored):
+   `mkdir battlesnake; tar -xzf $HOME\Downloads\battlesnake_1.2.3_Windows_x86_64.tar.gz -C battlesnake`
+2. Serve the snakes, one terminal each:
+   ```bash
+   python -m final_project.serve --agent "ppo:model=final_project/runs_ppo/ppoL_3m_s0/best.zip,safety=2" --port 8000
+   python -m final_project.serve --agent rule --port 8001
+   python -m final_project.serve --agent space --port 8002
+   python -m final_project.serve --agent random_safe --port 8003
+   ```
+3. Play a game; a browser tab shows it:
+   ```bash
+   battlesnake\battlesnake.exe play -W 11 -H 11 --name ppo --url http://127.0.0.1:8000 --name rule --url http://127.0.0.1:8001 --name space --url http://127.0.0.1:8002 --name random --url http://127.0.0.1:8003 --browser
+   ```
+
+The official CLI has no Blackout mode: add `--radius blackout` to the PPO `serve` line so the snake plays with
+a 5-tile view while the browser still shows the whole board. Do not watch games while an evaluation runs with
+`--enforce-timeout` (they share the CPU).
 
 ## Repository layout
 
@@ -103,10 +122,14 @@ version 2 evaluated on the same computer.
 | `ppo_fo_s0..s2` | Full board | Version 1: apple reward 0.02 | 0, 1, 2 |
 | `ppo2_fo_s0..s2` | Full board | Version 2: apple reward 0.1, 1 frame | 0, 1, 2 |
 | `ppo2_po_s0..s2` | Blackout | Version 2: apple reward 0.1, 3 frames | 0, 1, 2 |
+| `ppoL_3m_s0..s2` | Blackout | Version 2 Blackout, only `--steps 3000000` changed | 0, 1, 2 |
 
-All runs: 1M steps, 8 parallel envs, self-play snapshot every 100k steps (seat probability 0.3),
+`ppoL_3m_s2_stopped` is an interrupted run, kept locally only (not used).
+
+All runs (3M runs: 3M steps), 8 parallel envs, self-play snapshot every 100k steps (seat probability 0.3),
 rewards placement {1: +1.0, 2: +0.4, 3: -0.6, 4: -1.0}, survival 0.002/turn, space 0.01, head-to-head win 0.3.
-Exact settings are in each run's `args.json`.
+Exact settings are in each run's `args.json`. Note: `args.json` says `"board": 15`; that is the encoder's
+grid size (the network is built for boards up to 15x15). The games themselves are 11x11 (`--board` 11).
 
 ## Results (100 games per model on seeds 10000+, mean over 3 seeds, points: 2 win / 1 second)
 
@@ -122,6 +145,32 @@ Raw results: `final_project/results/eval_*.csv`, `safety_test/`, `select/` (48 c
 (top 4 on 200 new games). Games are not bit-for-bit repeatable across machines; compare models evaluated
 on the same machine.
 
+### 3M-step runs and safety levels (11 December, same PC, 100 games per board on seeds 10000+, mean of 3 seeds)
+
+| Model group | `safety=0` full / Blackout | `safety=1` | `safety=2` |
+| --- | --- | --- | --- |
+| Version 2 full (`ppo2_fo`, 1M) | 0.73 / 0.63 | 0.88 / 0.94 | 1.05 / 0.90 |
+| Version 2 Blackout (`ppo2_po`, 1M) | 0.64 / 0.65 | 0.76 / 0.95 | 0.86 / 0.91 |
+| Version 2 Blackout, 3M steps (`ppoL_3m`, `best.zip`) | 0.70 / 0.83 | 1.00 / 0.96 | 1.06 / 1.01 |
+
+The table above (1 December) and this one were run on different machines, so compare within a table.
+`safety=2` is slightly better than `safety=1` on average (within the noise, about 0.1), and 3M steps beat 1M;
+the learning curves level off around 1.5M steps.
+
+Model selection for the 3M runs: snapshots at 1.5M, 2M, 2.5M and 3M steps of all 3 seeds with `safety=2`
+(`results/select3m/`, 100 games per board), then the top 4 on 200 new games, seeds 20000+ (`results/confirm3m/`):
+
+| Candidate | Full board | Blackout | Average |
+| --- | --- | --- | --- |
+| **`ppoL_3m_s0/best.zip`** | **1.22** (44% wins) | **1.18** (44%) | **1.20** |
+| `ppoL_3m_s0` snapshot 3.0M | 1.08 (36%) | 1.18 (45%) | 1.13 |
+| `ppoL_3m_s0` snapshot 2.0M | 1.13 (41%) | 1.10 (40%) | 1.12 |
+| `ppoL_3m_s2` snapshot 1.5M | 0.98 (26%) | 0.96 (28%) | 0.97 |
+
+The 3.0M snapshot led the first round (1.17) but dropped on new games, as the 800k snapshot did in the 1M
+round: always confirm on unseen seeds. Battle model deaths (200 games per board): head-to-head 44 full / 64
+Blackout, self-collision after being trapped 30 / 21, alive at the end 88 / 89.
+
 ## Progress so far (1 December)
 
 - [x] Course-format training env (11x11, 4 snakes, 3 different opponents, full board and Blackout)
@@ -136,8 +185,13 @@ on the same machine.
 Since then (10 December):
 
 - [x] `http` agent: plays the MCTS team's snake servers by URL in 4-snake games (see *Shared evaluation with the MCTS team*)
-- [x] `safety=2`: the `safety=1` filter plus a 2-move lookahead (see *Safety filter levels*); evaluation still to do
-- [ ] 3M-step Blackout runs `ppoL_3m_s0..s2` training (version 2 settings, only `--steps` changed)
+- [x] `safety=2`: the `safety=1` filter plus a 2-move lookahead (see *Safety filter levels*), evaluated on all models
+- [x] 3M-step Blackout runs `ppoL_3m_s0..s2` trained and evaluated with safety 0/1/2
+
+Since then (11 December):
+
+- [x] 3M model selection (12 snapshots) and confirmation (top 4 on 200 new games); new battle model `ppoL_3m_s0/best.zip,safety=2`
+- [x] Battle setup tested live with `serve.py` and the official CLI in the browser (about 4 ms per move)
 
 Findings: the bigger apple reward fixed Blackout (0.48 to 0.69 points per game) but not the full board; a
 model trained in Blackout is best in Blackout; a full-board model transfers to Blackout without loss; the
@@ -159,11 +213,13 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 - [ ] Agree the research questions with Anja and the MCTS team (Nicon, Alexander)
 - [x] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
       with a test (`TestSafetyLookahead`, 4 tests)
-- [ ] Evaluate `safety=2` on the existing `ppo2_` models (no training), next to `safety=0` and `safety=1`
-- [ ] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`, about 2.5 h each; started 10 Dec), and compare with the 1M runs
-- [ ] Re-run model selection on the new runs (checkpoints, then confirm the top ones on 200 new games) and
-      update the battle model if a new one is better
-- [ ] Test the battle setup with `serve.py` and the official CLI (move time under 500 ms with network delay)
+- [x] Evaluate `safety=2` on the existing `ppo2_` models (no training), next to `safety=0` and `safety=1`
+- [x] Train 3M-step runs, 3 seeds (`ppoL_3m_s0..s2`), and compare with the 1M runs
+- [x] Re-run model selection on the new runs and update the battle model (`ppoL_3m_s0/best.zip,safety=2`)
+- [x] Test the battle setup with `serve.py` and the official CLI (about 4 ms per move locally)
+- [ ] Fine-tune the battle model against stronger opponents (`--init-from final_project/runs_ppo/ppoL_3m_s0/best.zip
+      --pool "mcts:budget_ms=20" space rule --lr 0.0001 --steps 500000`, version 2 reward flags, `ppoL_ft_strong_s0`);
+      keep it only if it beats the battle model on 200 new games
 - [ ] Report: 3.5 Transfer to Blackout (PPO part: what breaks, FogMemory and frames, PPO_po vs PPO_fo,
       Anja's fine-tune results, training time), 4.1 (learning curves, v1 vs v2, fo vs po, model selection);
       abstract last
