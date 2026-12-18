@@ -136,8 +136,8 @@ grid size (the network is built for boards up to 15x15). The games themselves ar
 | Model group | Full board | Blackout |
 | --- | --- | --- |
 | Version 1 full (`ppo_fo`) | 0.79 | 0.48 |
-| Version 2 full (`ppo2_fo`) | 0.68 | 0.69 |
-| Version 2 Blackout (`ppo2_po`) | 0.57 | 0.75 |
+| Version 2 full (`ppo2_fo`) | 0.68 | 0.68 |
+| Version 2 Blackout (`ppo2_po`) | 0.56 | 0.75 |
 | Version 2 full + safety filter | 0.90 | 0.95 |
 | Version 2 Blackout + safety filter | 0.77 | 0.95 |
 
@@ -210,7 +210,7 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 | Report | Abstract, 3.5 Transfer (PPO), 4.1 Training and model selection (PPO), submission zip | Ch. 1 Introduction, 3.3 Deep RL agent, PPO sentences in Ch. 2 | 4.2 Absolute performance, Ch. 5 PPO results |
 
 ### Lexine
-- [ ] Agree the research questions with Anja and the MCTS team (Nicon, Alexander)
+- [x] Agree the research questions with Anja and the MCTS team (Nicon, Alexander)
 - [x] Code: add `safety=2` to `safety_mask()` in `blackout/ppo_agent.py` (look 2 moves ahead for longer heads),
       with a test (`TestSafetyLookahead`, 4 tests)
 - [x] Evaluate `safety=2` on the existing `ppo2_` models (no training), next to `safety=0` and `safety=1`
@@ -220,9 +220,9 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 - [ ] Fine-tune the battle model against stronger opponents (`--init-from final_project/runs_ppo/ppoL_3m_s0/best.zip
       --pool "mcts:budget_ms=20" space rule --lr 0.0001 --steps 500000`, version 2 reward flags, `ppoL_ft_strong_s0`);
       keep it only if it beats the battle model on 200 new games
-- [ ] Report: 3.5 Transfer to Blackout (PPO part: what breaks, FogMemory and frames, PPO_po vs PPO_fo,
+- [x] Report: 3.5 Transfer to Blackout (PPO part: what breaks, FogMemory and frames, PPO_po vs PPO_fo,
       Anja's fine-tune results, training time), 4.1 (learning curves, v1 vs v2, fo vs po, model selection);
-      abstract last
+      abstract last (done; the abstract's MCTS and conclusion sentences wait on the other sections)
 - [ ] Build the submission zip (code plus `best.zip`, `progress.csv`, `args.json` per run and the battle model)
 
 ### Anja
@@ -319,6 +319,15 @@ and ms per move. The MCTS team's 1 vs 1 round robins stay useful for their own t
 | Dino | PPO | 4.2 Absolute performance, Ch. 5 PPO results |
 | Alexander | MCTS | 3.4 Search agent, 3.5 and 4.1 MCTS parts |
 | Nicon | MCTS | Ch. 2 Background, Ch. 3 overview, 3.1 State representation, 3.2 Baselines, Ch. 5 MCTS results, Ch. 6 Conclusion |
+
+Research questions (agreed by the group; stated at the end of the Introduction):
+
+- **RQ1:** How do a learning agent (PPO) and a search agent (MCTS) compare on the standard full board in points
+  per game, win rate and decision time?
+- **RQ2:** How much performance does each agent lose when transferred to Blackout, and does adapting it to
+  Blackout help?
+- **RQ3:** Which design choices improve each agent most (PPO: reward, training length and the play-time safety
+  filter; MCTS: search budget or horizon)?
 
 Already drafted: Ch. 2 (rules and Blackout), 3.1 and 3.2 (random_safe baseline). The paper is the group's
 LaTeX file; owners are marked in comments and open parts with `\todo{}`.
