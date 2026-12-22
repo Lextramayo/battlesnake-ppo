@@ -33,6 +33,6 @@ class PPOCourseAgent(Agent):
         self.inner.end(request)
 
 
-@register("ppo", "PPO snake (MaskablePPO CNN); options model=<path to .zip>, safety=1 (avoid dead ends and longer heads)")
+@register("ppo", "PPO snake (MaskablePPO CNN); options model=<path to .zip>, safety=1 (avoid dead ends and longer heads), safety=2 (also keep a safe next move)")
 def _ppo(model: str = "final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip", deterministic: bool = True, safety: int = 0):
     return PPOCourseAgent(model, deterministic, safety)
