@@ -107,6 +107,9 @@ def copy_weights_padded(src_policy, dst_policy, allow_skip: bool = False) -> lis
     dst_policy.load_state_dict(dst)
     return skipped
 
+def build_rewards(a) -> dict:
+    pairs = (("step", a.reward_step), ("space", a.reward_space), ("h2h", a.reward_h2h), ("food", a.reward_food), ("h2h_risk", a.reward_h2h_risk))
+    return {k: v for k, v in pairs if v is not None and not (k == "h2h_risk" and v == 0.0)}
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -155,6 +158,8 @@ def main(argv=None):
                     help="per turn x flood-fill space advantage in [-1, 1] (try 0.01)")
     rw.add_argument("--reward-h2h", type=float, default=None, help="per head-to-head collision won (try 0.3)")
     rw.add_argument("--reward-food", type=float, default=None, help="per apple (default 0.02)")
+    rw.add_argument("--reward-h2h-risk", type=float, default=0.0,
+                    help="penalty for being in a head-to-head risk position (default 0.0 = off)")
     a = p.parse_args(argv)
 
     import glob
@@ -168,8 +173,12 @@ def main(argv=None):
         radius = Visibility.parse(a.radius).radius
     eval_seed = 5_000 if course else 10_000
     env_kw = dict(env_kind=a.env, radius=radius, board=a.board) if course else {}
-    rewards = {k: v for k, v in (("step", a.reward_step), ("space", a.reward_space),
-                                 ("h2h", a.reward_h2h), ("food", a.reward_food)) if v is not None}
+    if a.reward_h2h_risk < 0:
+        p.error("--reward-h2h-risk must be >= 0 (it is subtracted from the reward)")
+    if a.reward_h2h_risk > 0 and not course:
+        p.error("--reward-h2h-risk is only supported with --env course")
+    rewards = build_rewards(a)
+    
     kind = "ppo" if a.self_play_greedy else "ppo_sample"
     model_files = []
     for pattern in a.self_play_models:

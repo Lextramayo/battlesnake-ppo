@@ -35,6 +35,12 @@ from .hisss_env import DEFAULT_REWARDS
 
 ME = "snake-0"
 
+def in_h2h_risk(my_head, my_length: int, others) -> bool:
+    for head, length in others:
+        distance = abs(my_head[0] - head[0]) + abs(my_head[1] - head[1])
+        if distance == 1 and length >= my_length:
+            return True
+    return False
 
 def make_course_opponent(name: str, seed: Optional[int] = None):
     """A course agent (``final_project.agents``) by spec, or a saved PPO model."""
@@ -157,6 +163,12 @@ class CourseEnv(gym.Env):
         alive = set(self._alive_ids())
         me_alive = me.alive
         reward = r["step"]
+        
+        if r.get("h2h_risk", 0.0) and me_alive:
+            others = [(s.body[0], len(s.body)) for s in state.alive_snakes() if s.id != ME and s.body]
+            if in_h2h_risk(me.body[0], len(me.body), others):
+                reward -= r["h2h_risk"]
+        
         if me_alive and me.length > len_before:
             reward += r["food"]
         h2h_wins = 0
