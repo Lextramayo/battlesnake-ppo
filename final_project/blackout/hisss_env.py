@@ -45,6 +45,7 @@ DEFAULT_REWARDS = {
     "timeout": 0.0,                                 # if max_turns ends the episode
     "space": 0.0,                                   # per turn x open-space advantage in [-1, 1]
     "h2h": 0.0,                                     # per head-to-head collision won
+    "h2h_risk": 0.0,
 }
 
 

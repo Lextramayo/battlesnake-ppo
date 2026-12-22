@@ -99,3 +99,18 @@ class DQNLegacyAgent(Agent):
 @register("rule", "Exercise 1 rule bot (1_rule_based/main.py)")
 def _rule(**kw):
     return RuleBotAgent(**kw)
+
+
+@register("cnn", "Exercise 3 CNN clone (3_cnn, needs torch)")
+def _cnn(**kw):
+    return CNNLegacyAgent(**kw)
+
+
+@register("q", "Exercise 5 tabular Q-learning (5_q_learning/models)")
+def _q(**kw):
+    return QTableAgent(**kw)
+
+
+@register("dqn", "Exercise 6 DQN (6_dqn/results, needs stable-baselines3)")
+def _dqn(**kw):
+    return DQNLegacyAgent(**kw)
