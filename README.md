@@ -71,6 +71,8 @@ a 5-tile view while the browser still shows the whole board. Do not watch games 
 | `  opponents.py` | Training opponents and the self-play `OpponentPool` |
 | `  train_ppo.py` | Training script (MaskablePPO, 8 parallel envs, checks every 100k steps, self-play snapshots, warm start) |
 | `  evaluate_ppo.py` | Quick evaluation inside the training env |
+| `  eval_heldout.py` | Plays saved PPO models against opponents they never trained against (default `mcts dqn_fo random`, 50 games per board, seeds 10000+) |
+| `  test_h2h_risk.py` | Tests for the head-on risk penalty (run with `python -m pytest`; pytest is not in `requirements.txt`) |
 | `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`, or `safety=2` to also look 2 moves ahead) |
 | `  plot_curves.py` | Learning-curve figures from `progress.csv` |
 | `  README.md` | Step-by-step notes on the PPO design |
@@ -84,6 +86,8 @@ a 5-tile view while the browser still shows the whole board. Do not watch games 
 | `final_project/tests/` | `test_blackout.py`: encoder, memory, frames, envs, warm start, safety filter; `test_http_agent.py`: the `http` agent |
 | `final_project/runs_ppo/` | Trained models: `best.zip`, `progress.csv`, `args.json` per run |
 | `final_project/results/` | Evaluation CSVs and figures |
+| `final_project/run_ppo_vs_mcts.ps1` | Windows script: PPO models against the final MCTS snake (edit the paths in its SETTINGS block first) |
+| `final_project/snake-mcts-main/` | Copy of the MCTS team's code, used by `run_ppo_vs_mcts.ps1` |
 | `1_rule_based/` | The rule-based opponent (`rule`) |
 
 `agents/mcts_agent.py` is an early MCTS opponent, kept for training and held-out tests. The MCTS team's
@@ -123,6 +127,16 @@ version 2 evaluated on the same computer.
 | `ppo2_fo_s0..s2` | Full board | Version 2: apple reward 0.1, 1 frame | 0, 1, 2 |
 | `ppo2_po_s0..s2` | Blackout | Version 2: apple reward 0.1, 3 frames | 0, 1, 2 |
 | `ppoL_3m_s0..s2` | Blackout | Version 2 Blackout, only `--steps 3000000` changed | 0, 1, 2 |
+
+Anja's runs (22 December). These use their own settings, not version 2: 1 frame where noted, apple reward 0.02,
+no space, survival or head-to-head reward, and no self-play. Compare them only with each other.
+
+| Run | Trained on | Settings | Seeds |
+| --- | --- | --- | --- |
+| `ppoA_s0..s2` | Blackout | Control for the penalty runs: 750k steps, no head-on risk penalty | 0, 1, 2 |
+| `ppoA_h2hrisk_s0..s2` | Blackout | Same as `ppoA_s`, plus `--reward-h2h-risk 0.02` | 0, 1, 2 |
+| `ppoA_ft_s0..s2` | Blackout | Fine-tuned from `ppo2_fo_sX/best.zip` for 300k steps, 1 frame | 0, 1, 2 |
+| `ppoA_f1_s0..s2` | Blackout | Control for the fine-tune: 300k steps from scratch, 1 frame | 0, 1, 2 |
 
 `ppoL_3m_s2_stopped` is an interrupted run, kept locally only (not used).
 
@@ -170,6 +184,24 @@ Model selection for the 3M runs: snapshots at 1.5M, 2M, 2.5M and 3M steps of all
 The 3.0M snapshot led the first round (1.17) but dropped on new games, as the 800k snapshot did in the 1M
 round: always confirm on unseen seeds. Battle model deaths (200 games per board): head-to-head 44 full / 64
 Blackout, self-collision after being trapped 30 / 21, alive at the end 88 / 89.
+
+### Anja's runs: training checks only (22 December, 40 games per check on the training seeds, no safety filter)
+
+These are the 40-game training checks, which are optimistic (see the 3M runs above). The standard evaluation
+(100 games per board on seeds 10000+) has not been run yet.
+
+| Group | Last check, per seed | Best check, per seed | Minutes per run |
+| --- | --- | --- | --- |
+| `ppoA_s` (no penalty) | 0.65 / 0.62 / 0.78 | 0.68 / 0.85 / 0.78 | 70-76 |
+| `ppoA_h2hrisk` (penalty 0.02) | 0.95 / 0.38 / 0.55 | 0.95 / 0.70 / 0.65 | 74-76 |
+| `ppoA_f1` (300k from scratch) | 0.53 / 0.47 / 0.57 | 0.53 / 0.47 / 0.60 | 30-31 |
+| `ppoA_ft` (300k fine-tune) | 0.82 / 0.65 / 0.62 | 1.00 / 0.82 / 0.85 | 29-31 |
+
+So far the penalty shows no clear effect, and fine-tuning from the full-board model scores higher than training
+from scratch for the same time. Both need the 100-game evaluation before they go in the report.
+
+Against the final MCTS snake, `dqn_fo` and `random` (50 games per board, `results/ppo_vs_final_mcts.csv`):
+`ppo2_fo` scored 0.52-0.62 on the full board and 0.36-0.60 in Blackout; `ppoA_ft` scored 0.52-0.58 and 0.34-0.52.
 
 ## Progress so far (1 December)
 
@@ -226,12 +258,15 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 - [ ] Build the submission zip (code plus `best.zip`, `progress.csv`, `args.json` per run and the battle model)
 
 ### Anja
-- [ ] Code: head-on risk penalty: a `--reward-h2h-risk` flag (default 0) that subtracts a small amount when the
+- [x] Code: head-on risk penalty: a `--reward-h2h-risk` flag (default 0) that subtracts a small amount when the
       snake moves next to the head of an equal or longer opponent (`course_env.py`, `train_ppo.py`,
       `DEFAULT_REWARDS`), with a test
-- [ ] Train it in Blackout, 3 seeds (`ppoA_h2hrisk_s0..s2`, about 45 min each)
-- [ ] Fine-tune each `ppo2_fo` model in Blackout for 300k steps (`--init-from runs_ppo/ppo2_fo_sX/best.zip
+- [x] Train it in Blackout, 3 seeds (`ppoA_h2hrisk_s0..s2`, plus the control `ppoA_s0..s2`; 750k steps, about 75 min each)
+- [ ] Evaluate `ppoA_h2hrisk` and `ppoA_s` with `evaluate.py` (100 games per board, seeds 10000+)
+- [x] Fine-tune each `ppo2_fo` model in Blackout for 300k steps (`--init-from runs_ppo/ppo2_fo_sX/best.zip
       --radius blackout --frames 1 --steps 300000`, `ppoA_ft_s0..s2`) to measure whether transfer saves training time
+      (trained, with the from-scratch control `ppoA_f1_s0..s2`)
+- [ ] Evaluate `ppoA_ft` and `ppoA_f1` with `evaluate.py` (100 games per board, seeds 10000+)
 - [ ] Reward ablation, version 2 with one reward off at a time: `--reward-space 0`, `--reward-h2h 0`,
       `--reward-step 0` (`ppoA_nospace_s0` etc.)
 - [ ] Send the fine-tune and ablation results to Lexine (3.5) and Dino (Ch. 5)
