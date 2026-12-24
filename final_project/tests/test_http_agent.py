@@ -26,7 +26,17 @@ class TestToHisss(unittest.TestCase):
         self.assertIsNone(s["viewRadius"])
         self.assertTrue(all("spawn_turn" in f for f in req["board"]["food"]))
         self.assertEqual(len(req["board"]["snakes"]), 4)
-        self.assertEqual(req["you"]["customizations"]["color"], [136, 136, 136])
+        self.assertEqual(req["you"]["customizations"]["color"], "#888888")   # official format
+        rgb = to_hisss(g.to_request(g.snakes[0].id), {}, {}, color="rgb")
+        self.assertEqual(rgb["you"]["customizations"]["color"], [136, 136, 136])
+
+    def test_blackout_colors_are_rgb_lists(self):
+        g = _game()
+        me = g.snakes[0].id
+        known = {s.id: s.name for s in g.snakes}
+        req = to_hisss(observe(g.to_request(me), Visibility.parse("blackout")), {}, known)
+        for s in req["board"]["snakes"]:
+            self.assertIsInstance(s["customizations"]["color"], list)
 
     def test_blackout_placeholders(self):
         g = _game()
