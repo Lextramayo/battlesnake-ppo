@@ -212,6 +212,30 @@ In Blackout the battle model took 1.6 ms per move on average and 23 ms at most, 
 it survived 233 of 500 games and died in 157 head-to-head collisions and 50 self-collisions.
 These are the numbers to quote as the final PPO result (4.2); the 200-game round above was part of selection.
 
+### Final evaluation of the MCTS snakes (24 December, `results/mcts_final_full.csv`, `results/mcts_final_blackout.csv`)
+
+The MCTS half of 4.2: the MCTS team's snakes, played as `http` agents against the same three opponents (rule,
+space, random_safe), 100 games per board on seeds 30000-30099, `--enforce-timeout`. Full board:
+`CLI_MCTS/snake_cli_combined.py`; Blackout: `blackout/snake_blackout_combined.py`. The PPO rows repeat the
+500-game result above.
+
+| Agent | Board | Games | Points | Wins | Mean place | Turns survived | ms per move: mean / max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **PPO battle model** | Full | 500 | **1.15** | 38.4% | 1.86 | 163.6 | 1.2 / 13 |
+| **MCTS combined** | Full | 100 | **0.85** | 25.0% | 2.22 | 127.1 | 232 / 286 |
+| **PPO battle model** | Blackout | 500 | **1.20** | 46.6% | 1.83 | 140.5 | 1.6 / 23 |
+| **MCTS combined** | Blackout | 100 | **1.15** | 44.0% | 1.86 | 127.5 | 227 / 300 |
+
+- No timeouts or errors in any of these games.
+- On the full board PPO scores 0.30 points more per game (95% interval about 0.13 to 0.47). In Blackout the
+  difference (0.05, plus or minus 0.18) is within the noise.
+- PPO and MCTS did not play each other here: each was the fourth snake in its own games against the baselines.
+- MCTS deaths: 42 head-to-head and 20 self-collisions on the full board (25 games survived), 16 and 22 in
+  Blackout (44 survived).
+- Points: a tied place is stored as a fraction (1.5, 2.5) and scores 0, so do not round `placement`.
+- To confirm with Alexander: that `snake_cli_combined.py` is the MCTS team's final full-board snake (UCB1 came
+  first in their own 1 vs 1 tournament). If it is not, rerun the full board with the right one.
+
 ### Anja's runs: 100-game evaluation (23 December, `results/eval100.csv`)
 
 100 games per board on seeds 10000+ against rule, space and random_safe, no safety filter, mean of 3 seeds
@@ -319,10 +343,11 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
       compared with `ppo2_po` (3 frames); the 1-frame run also separates vision from memory
 - [ ] Learning-curve figures for every experiment with `plot_curves.py` (mean and spread over seeds)
 - [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
-- [ ] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards, with the MCTS
+- [x] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards, with the MCTS
       snakes as `http` agents (see *Shared evaluation with the MCTS team*); win rate, survival, decision time,
-      games and seeds. The PPO half is done: see *Final evaluation of the battle model* (500 games per board,
-      seeds 30000+); run the MCTS snakes the same way
+      games and seeds. Run by Lexine: see *Final evaluation of the battle model* (PPO, 500 games per board) and
+      *Final evaluation of the MCTS snakes* (100 games per board), both on seeds 30000+. Alexander still has to
+      confirm the full-board MCTS snake
 - [ ] Send the frames 1/5 results to Lexine (4.1)
 - [ ] Report: 4.2 Absolute performance, Ch. 5 PPO results (with Anja's ablation results), and the PPO vs MCTS
       comparison paragraph together with Nicon
@@ -360,17 +385,17 @@ The Project Guide compares both agents on the same setting: 11x11, 4 snakes, 3 d
 full board and Blackout (radius 5). The MCTS team's snakes are web servers in their repo and their own runner
 plays 1 vs 1, so the 4-snake games for 4.2 and Chapter 5 run here, with their servers plugged in by URL.
 
-1. In the MCTS repo, start their snakes (one terminal each). On the full board use `snake_cli_mcts.py`;
-   in Blackout use `blackout/snake_blackout_combined.py` (their best Blackout agent):
+1. In the MCTS repo, start their snakes (one terminal each). These are the snakes
+   used for the 4.2 results:
    ```bash
-   PORT=8080 python snake_cli_mcts.py                       # full board
+   PORT=8080 python CLI_MCTS/snake_cli_combined.py          # full board
    PORT=8081 python blackout/snake_blackout_combined.py     # Blackout
    ```
-   (Windows PowerShell: `$env:PORT=8080; python snake_cli_mcts.py`.)
+   (Windows PowerShell: `$env:PORT=8080; python CLI_MCTS/snake_cli_combined.py`.)
 2. In this repo, play them against PPO and the baselines with the usual settings:
    ```bash
-   python -m final_project.evaluate --agents "http:url=http://localhost:8080" rule space random_safe --games 100 --radius full --enforce-timeout --csv mcts_fo.csv
-   python -m final_project.evaluate --agents "http:url=http://localhost:8081" rule space random_safe --games 100 --radius blackout --enforce-timeout --csv mcts_po.csv
+   python -m final_project.evaluate --agents "http:url=http://localhost:8080" rule space random_safe --games 100 --seed 30000 --radius full --enforce-timeout --csv mcts_fo.csv
+   python -m final_project.evaluate --agents "http:url=http://localhost:8081" rule space random_safe --games 100 --seed 30000 --radius blackout --enforce-timeout --csv mcts_po.csv
    python -m final_project.evaluate --agents "http:url=http://localhost:8081" "ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1" rule space --games 100 --radius blackout --enforce-timeout --csv ppo_vs_mcts_po.csv
    ```
 
@@ -379,7 +404,7 @@ hidden opponents as `{-1, -1}`), and never more than the masked board. If a serv
 snake repeats its last move, like the official engine.
 
 Agreed test setting for both teams (so the tables line up): 4 snakes, opponents rule, space, random_safe,
-100 games, seeds 10000+ (200 games on seeds 20000+ to confirm a final choice), `--radius full blackout`,
+100 games, seeds 10000+ (200 games on seeds 20000+ to confirm a final choice, seeds 30000+ for the final 4.2 results), `--radius full blackout`,
 `--enforce-timeout`; report win rate, mean placement, points (2 win, 1 second), survival turns, death causes
 and ms per move. The MCTS team's 1 vs 1 round robins stay useful for their own tuning (4.1).
 
