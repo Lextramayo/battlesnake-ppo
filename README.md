@@ -71,6 +71,7 @@ a 5-tile view while the browser still shows the whole board. Do not watch games 
 | `  opponents.py` | Training opponents and the self-play `OpponentPool` |
 | `  train_ppo.py` | Training script (MaskablePPO, 8 parallel envs, checks every 100k steps, self-play snapshots, warm start) |
 | `  evaluate_ppo.py` | Quick evaluation inside the training env |
+| `  eval_100.py` | 100-game evaluation of saved models (rule, space, random_safe; seeds 10000+; no safety filter), appends to `results/eval100.csv` |
 | `  eval_heldout.py` | Plays saved PPO models against opponents they never trained against (default `mcts dqn_fo random`, 50 games per board, seeds 10000+) |
 | `  test_h2h_risk.py` | Tests for the head-on risk penalty (run with `python -m pytest`; pytest is not in `requirements.txt`) |
 | `  ppo_agent.py` | `PPOAgent` for live play, with the optional play-time safety filter (`safety=1`, or `safety=2` to also look 2 moves ahead) |
@@ -128,8 +129,8 @@ version 2 evaluated on the same computer.
 | `ppo2_po_s0..s2` | Blackout | Version 2: apple reward 0.1, 3 frames | 0, 1, 2 |
 | `ppoL_3m_s0..s2` | Blackout | Version 2 Blackout, only `--steps 3000000` changed | 0, 1, 2 |
 
-Anja's runs (22 December). These use their own settings, not version 2: 1 frame where noted, apple reward 0.02,
-no space, survival or head-to-head reward, and no self-play. Compare them only with each other.
+Anja's runs (22-23 December). These use their own settings, not version 2: apple reward 0.02, no self-play, and
+(except the ablation) no space, survival or head-to-head reward. Compare them only with each other.
 
 | Run | Trained on | Settings | Seeds |
 | --- | --- | --- | --- |
@@ -137,6 +138,10 @@ no space, survival or head-to-head reward, and no self-play. Compare them only w
 | `ppoA_h2hrisk_s0..s2` | Blackout | Same as `ppoA_s`, plus `--reward-h2h-risk 0.02` | 0, 1, 2 |
 | `ppoA_ft_s0..s2` | Blackout | Fine-tuned from `ppo2_fo_sX/best.zip` for 300k steps, 1 frame | 0, 1, 2 |
 | `ppoA_f1_s0..s2` | Blackout | Control for the fine-tune: 300k steps from scratch, 1 frame | 0, 1, 2 |
+| `ppoA_abl_all_s0..s2` | Blackout | Ablation baseline: 300k steps, 1 frame, survival 0.002, space 0.01, head-to-head 0.3 | 0, 1, 2 |
+| `ppoA_abl_nostep_s0..s2` | Blackout | As `ppoA_abl_all`, survival reward off | 0, 1, 2 |
+| `ppoA_abl_nospace_s0..s2` | Blackout | As `ppoA_abl_all`, space reward off | 0, 1, 2 |
+| `ppoA_abl_noh2h_s0..s2` | Blackout | As `ppoA_abl_all`, head-to-head reward off | 0, 1, 2 |
 
 `ppoL_3m_s2_stopped` is an interrupted run, kept locally only (not used).
 
@@ -185,20 +190,30 @@ The 3.0M snapshot led the first round (1.17) but dropped on new games, as the 80
 round: always confirm on unseen seeds. Battle model deaths (200 games per board): head-to-head 44 full / 64
 Blackout, self-collision after being trapped 30 / 21, alive at the end 88 / 89.
 
-### Anja's runs: training checks only (22 December, 40 games per check on the training seeds, no safety filter)
+### Anja's runs: 100-game evaluation (23 December, `results/eval100.csv`)
 
-These are the 40-game training checks, which are optimistic (see the 3M runs above). The standard evaluation
-(100 games per board on seeds 10000+) has not been run yet.
+100 games per board on seeds 10000+ against rule, space and random_safe, no safety filter, mean of 3 seeds
+(single seeds in the CSV). Made with `blackout/eval_100.py`; a summary is in
+`results/PPO Blackout Experiments 100-Game Evaluation Results.pdf`.
 
-| Group | Last check, per seed | Best check, per seed | Minutes per run |
-| --- | --- | --- | --- |
-| `ppoA_s` (no penalty) | 0.65 / 0.62 / 0.78 | 0.68 / 0.85 / 0.78 | 70-76 |
-| `ppoA_h2hrisk` (penalty 0.02) | 0.95 / 0.38 / 0.55 | 0.95 / 0.70 / 0.65 | 74-76 |
-| `ppoA_f1` (300k from scratch) | 0.53 / 0.47 / 0.57 | 0.53 / 0.47 / 0.60 | 30-31 |
-| `ppoA_ft` (300k fine-tune) | 0.82 / 0.65 / 0.62 | 1.00 / 0.82 / 0.85 | 29-31 |
+| Group | Full board | Blackout |
+| --- | --- | --- |
+| `ppoA_s` (750k, no penalty) | 0.47 | 0.55 |
+| `ppoA_h2hrisk` (750k, penalty 0.02) | 0.56 | 0.53 |
+| `ppoA_f1` (300k from scratch, 1 frame) | 0.42 | 0.50 |
+| `ppoA_ft` (300k fine-tune from `ppo2_fo`) | **0.74** | **0.68** |
+| `ppo2_fo` (the source models, no fine-tune) | 0.75 | 0.69 |
+| `ppoA_abl_all` (300k, all rewards) | - | 0.40 |
+| `ppoA_abl_nostep` (survival off) | - | 0.51 |
+| `ppoA_abl_nospace` (space off) | - | 0.48 |
+| `ppoA_abl_noh2h` (head-to-head off) | - | 0.45 |
 
-So far the penalty shows no clear effect, and fine-tuning from the full-board model scores higher than training
-from scratch for the same time. Both need the 100-game evaluation before they go in the report.
+- **Fine-tuning:** in the same 300k steps (about 30 minutes), fine-tuning the full-board model beats training
+  from scratch by 0.18 points in Blackout and 0.32 on the full board. It ends level with the source models,
+  so the 300k steps of Blackout training kept the full-board skill but did not add to it.
+- **Head-on penalty:** no clear effect (differences within the noise of about 0.1).
+- **Ablation:** turning off any one reward did not make the agent worse; single seeds range from 0.32 to 0.66,
+  so at 300k steps these differences are mostly noise.
 
 Against the final MCTS snake, `dqn_fo` and `random` (50 games per board, `results/ppo_vs_final_mcts.csv`):
 `ppo2_fo` scored 0.52-0.62 on the full board and 0.36-0.60 in Blackout; `ppoA_ft` scored 0.52-0.58 and 0.34-0.52.
@@ -262,13 +277,13 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
       snake moves next to the head of an equal or longer opponent (`course_env.py`, `train_ppo.py`,
       `DEFAULT_REWARDS`), with a test
 - [x] Train it in Blackout, 3 seeds (`ppoA_h2hrisk_s0..s2`, plus the control `ppoA_s0..s2`; 750k steps, about 75 min each)
-- [ ] Evaluate `ppoA_h2hrisk` and `ppoA_s` with `evaluate.py` (100 games per board, seeds 10000+)
+- [x] Evaluate `ppoA_h2hrisk` and `ppoA_s` (100 games per board, seeds 10000+, with `eval_100.py`)
 - [x] Fine-tune each `ppo2_fo` model in Blackout for 300k steps (`--init-from runs_ppo/ppo2_fo_sX/best.zip
       --radius blackout --frames 1 --steps 300000`, `ppoA_ft_s0..s2`) to measure whether transfer saves training time
       (trained, with the from-scratch control `ppoA_f1_s0..s2`)
-- [ ] Evaluate `ppoA_ft` and `ppoA_f1` with `evaluate.py` (100 games per board, seeds 10000+)
-- [ ] Reward ablation, version 2 with one reward off at a time: `--reward-space 0`, `--reward-h2h 0`,
-      `--reward-step 0` (`ppoA_nospace_s0` etc.)
+- [x] Evaluate `ppoA_ft` and `ppoA_f1` (100 games per board, seeds 10000+, with `eval_100.py`)
+- [x] Reward ablation, one reward off at a time: `--reward-space 0`, `--reward-h2h 0`,
+      `--reward-step 0` (`ppoA_abl_*_s0..s2`, 300k steps, evaluated in Blackout)
 - [ ] Send the fine-tune and ablation results to Lexine (3.5) and Dino (Ch. 5)
 - [ ] Report: Ch. 1 Introduction and research questions (with Lexine and the MCTS team), 3.3 Deep RL agent
       (network layout, PPO settings, reward function, training process, seeds, checkpoints, self-play),
