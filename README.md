@@ -6,8 +6,10 @@ PPO (MaskablePPO from sb3-contrib) on the Project Guide setting: 11x11 board, 4-
 5 tiles of the head (**Battlesnakes Blackout**).
 
 **Battle model (11 Dec):** `ppo:model=final_project/runs_ppo/ppoL_3m_s0/best.zip,safety=2`
-(200 games on seeds 20000+ against rule, space and random_safe: 1.22 points per game and 44% wins on the full
-board, 1.18 and 44% in Blackout; slowest move 19 ms). The same model plays both boards.
+**Final result** (500 new games per board on seeds 30000+ against rule, space and random_safe, `--enforce-timeout`):
+1.15 points per game and 38% wins on the full board, 1.20 and 47% in Blackout, no timeouts. The same model plays
+both boards. (The 200-game round on seeds 20000+, 1.22 / 1.18, was used to choose the model, so it is reported
+under model selection, not as the final result.)
 Previous battle model: `ppo:model=final_project/runs_ppo/ppo2_po_s0/selfplay/snap_900000.zip,safety=1` (1.03 / 1.20 points).
 
 Every command below runs from this folder (the repository root) with `python -m final_project.<module>`.
@@ -20,6 +22,9 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m unittest discover -s final_project/tests -t .
 ```
+
+If Windows blocks `.venv\Scripts\activate` (for example a script-signing or certificate error on `Activate.ps1`),
+skip it and call the venv's Python directly, e.g. `.venv\Scripts\python.exe -m final_project.evaluate ...`.
 
 ## Quick start
 
@@ -161,8 +166,9 @@ grid size (the network is built for boards up to 15x15). The games themselves ar
 | Version 2 Blackout + safety filter | 0.77 | 0.95 |
 
 Raw results: `final_project/results/eval_*.csv`, `safety_test/`, `select/` (48 checkpoints) and `confirm/`
-(top 4 on 200 new games). Games are not bit-for-bit repeatable across machines; compare models evaluated
-on the same machine.
+(top 4 on 200 new games). Games are not bit-for-bit repeatable, not even on one machine: `--seed` fixes the
+board, spawns and food, but the `rule`, `space` and `random_safe` opponents make random choices that it does not
+control. Compare models evaluated on the same machine in the same round, and use enough games.
 
 ### 3M-step runs and safety levels (11 December, same PC, 100 games per board on seeds 10000+, mean of 3 seeds)
 
@@ -189,6 +195,22 @@ Model selection for the 3M runs: snapshots at 1.5M, 2M, 2.5M and 3M steps of all
 The 3.0M snapshot led the first round (1.17) but dropped on new games, as the 800k snapshot did in the 1M
 round: always confirm on unseen seeds. Battle model deaths (200 games per board): head-to-head 44 full / 64
 Blackout, self-collision after being trapped 30 / 21, alive at the end 88 / 89.
+
+### Final evaluation of the battle model (24 December, `results/battle_check.csv`)
+
+`ppoL_3m_s0/best.zip,safety=2` against rule, space and random_safe, 500 new games per board on seeds 30000+
+(not used for training or selection), `--enforce-timeout`:
+
+| Agent | Full board: points / wins / mean place | Blackout: points / wins / mean place |
+| --- | --- | --- |
+| **PPO battle model** | **1.15** / 38.4% / 1.86 | **1.20** / 46.6% / 1.83 |
+| rule | 0.93 / 34.0% / 2.14 | 1.03 / 34.2% / 2.02 |
+| space | 0.81 / 26.2% / 2.25 | 0.69 / 18.4% / 2.43 |
+| random_safe | 0.05 / 0.2% / 3.74 | 0.04 / 0.0% / 3.72 |
+
+In Blackout the battle model took 1.6 ms per move on average and 23 ms at most, with no timeouts or errors;
+it survived 233 of 500 games and died in 157 head-to-head collisions and 50 self-collisions.
+These are the numbers to quote as the final PPO result (4.2); the 200-game round above was part of selection.
 
 ### Anja's runs: 100-game evaluation (23 December, `results/eval100.csv`)
 
@@ -299,7 +321,8 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 - [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
 - [ ] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards, with the MCTS
       snakes as `http` agents (see *Shared evaluation with the MCTS team*); win rate, survival, decision time,
-      games and seeds
+      games and seeds. The PPO half is done: see *Final evaluation of the battle model* (500 games per board,
+      seeds 30000+); run the MCTS snakes the same way
 - [ ] Send the frames 1/5 results to Lexine (4.1)
 - [ ] Report: 4.2 Absolute performance, Ch. 5 PPO results (with Anja's ablation results), and the PPO vs MCTS
       comparison paragraph together with Nicon
