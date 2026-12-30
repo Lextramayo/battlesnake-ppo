@@ -32,6 +32,7 @@ except ImportError as err:  # pragma: no cover
 from .common import DELTAS, MOVES, FogMemory, View, flood_fill, safe_moves
 from .encode import FrameHistory, input_shape, observe
 from .hisss_env import DEFAULT_REWARDS
+from .ppo_agent import safety_mask
 
 ME = "snake-0"
 
@@ -62,7 +63,7 @@ class CourseEnv(gym.Env):
 
     def __init__(self, opponents: Union[Sequence[str], Callable[[], list]] = ("rule", "space", "random_safe"),
                  radius: Optional[int] = 5, board: int = 11, max_turns: int = 500,
-                 rewards: Optional[dict] = None, frames: int = 1):
+                 rewards: Optional[dict] = None, frames: int = 1, train_safety: int = 0):
         super().__init__()
         from ..core.engine import Ruleset
         from ..core.visibility import Visibility
@@ -73,6 +74,9 @@ class CourseEnv(gym.Env):
         self.max_turns = max_turns
         self.rewards = {**DEFAULT_REWARDS, **(rewards or {})}
         self.frames = frames
+        # 0 = off (original behaviour); 1 or 2 = apply that level of the play-time safety filter
+        # to the learner's action mask during training. The opponents are not affected.
+        self.train_safety = int(train_safety)
         c, h, w = input_shape(board, board, frames)
         self.observation_space = gym.spaces.Box(0.0, 1.0, shape=(c, h, w), dtype=np.float32)
         self.action_space = gym.spaces.Discrete(4)
@@ -95,6 +99,14 @@ class CourseEnv(gym.Env):
         if callable(spec):
             return list(spec())
         return [make_course_opponent(n, seed + i) for i, n in enumerate(spec)]
+
+    def _observe_me(self, request: dict):
+        """The learner's observation and action mask, with the safety filter if it is on.
+        Same order as ``PPOAgent.move``: ``observe`` updates the memory, then the filter reads it."""
+        obs, mask = observe(request, self.memory, self.history)
+        if self.train_safety:
+            mask = safety_mask(View(request), self.memory, mask, level=self.train_safety)
+        return obs, mask
 
     def action_masks(self) -> np.ndarray:
         return self._mask.copy()
@@ -137,7 +149,7 @@ class CourseEnv(gym.Env):
         self.memory = FogMemory()
         self.history = FrameHistory(self.frames)
         request = self._request(ME)
-        obs, self._mask = observe(request, self.memory, self.history)
+        obs, self._mask = self._observe_me(request)
         return obs, {"request": request, "action_mask": self._mask.copy()}
 
     def step(self, action):
@@ -202,7 +214,7 @@ class CourseEnv(gym.Env):
                 "opponents_alive": len(alive) - int(me_alive), "opponent_errors": self.opponent_errors,
                 "h2h_wins": h2h_wins, "space_advantage": space_adv}
         if me_alive and not terminated:
-            obs, self._mask = observe(self._request(ME), self.memory, self.history)
+            obs, self._mask = self._observe_me(self._request(ME))
         else:
             obs = np.zeros(self.observation_space.shape, dtype=np.float32)
             self._mask = np.ones(4, dtype=bool)
