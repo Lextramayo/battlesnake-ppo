@@ -233,8 +233,7 @@ space, random_safe), 100 games per board on seeds 30000-30099, `--enforce-timeou
 - MCTS deaths: 42 head-to-head and 20 self-collisions on the full board (25 games survived), 16 and 22 in
   Blackout (44 survived).
 - Points: a tied place is stored as a fraction (1.5, 2.5) and scores 0, so do not round `placement`.
-- To confirm with Alexander: that `snake_cli_combined.py` is the MCTS team's final full-board snake (UCB1 came
-  first in their own 1 vs 1 tournament). If it is not, rerun the full board with the right one.
+- `snake_cli_combined.py` is the MCTS team's final full-board snake (confirmed by Alexander, 31 December).
 
 ### Anja's runs: 100-game evaluation (23 December, `results/eval100.csv`)
 
@@ -346,8 +345,7 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
 - [x] Final evaluation for 4.2: best PPO and best MCTS against the baselines on both boards, with the MCTS
       snakes as `http` agents (see *Shared evaluation with the MCTS team*); win rate, survival, decision time,
       games and seeds. Run by Lexine: see *Final evaluation of the battle model* (PPO, 500 games per board) and
-      *Final evaluation of the MCTS snakes* (100 games per board), both on seeds 30000+. Alexander still has to
-      confirm the full-board MCTS snake
+      *Final evaluation of the MCTS snakes* (100 games per board), both on seeds 30000+.
 - [ ] Send the frames 1/5 results to Lexine (4.1)
 - [ ] Report: 4.2 Absolute performance, Ch. 5 PPO results (with Anja's ablation results), and the PPO vs MCTS
       comparison paragraph together with Nicon
