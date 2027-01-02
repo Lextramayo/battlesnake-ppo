@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 from typing import Dict, Optional, Set, Tuple
 
@@ -19,6 +20,7 @@ from .encode import FrameHistory, frames_from_channels, observe
 
 Point = Tuple[int, int]
 _MODEL_CACHE: Dict[str, object] = {}
+_PREDICT_LOCK = threading.Lock()
 
 
 def load_model(model_path: str, device: str = "cpu"):
@@ -70,7 +72,8 @@ class PPOAgent:
             obs, mask = observe(request, memory, history)
             if self.safety:
                 mask = safety_mask(View(request), memory, mask, level=self.safety)
-            action, _ = self.model.predict(obs, action_masks=mask, deterministic=self.deterministic)
+            with _PREDICT_LOCK:   # games share one model, so only one may use it at a time
+                action, _ = self.model.predict(obs, action_masks=mask, deterministic=self.deterministic)
             move = MOVES[int(action)]
         except Exception:
             ok = safe_moves(View(request))   # never time out or crash: fall back to any safe move
