@@ -336,10 +336,10 @@ and a share of the report. Use your own run prefix so nobody overwrites anyone e
       PPO sentences of the methods paragraph in Ch. 2
 
 ### Dino
-- [ ] Code: an env option that applies `safety_mask()` to the action mask during training (default off),
+- [x] Code: an env option that applies `safety_mask()` to the action mask during training (default off),
       with a test
-- [ ] Train with it, 3 seeds (`ppoB_trainsafe_s0..s2`): does the network learn better habits or rely on the filter?
-- [ ] Memory under fog: Blackout with `--frames 1` and `--frames 5`, 3 seeds each (`ppoB_f1_s*`, `ppoB_f5_s*`),
+- [x] Train with it, 3 seeds (`ppoB_trainsafe_s0..s2`): does the network learn better habits or rely on the filter?
+- [x] Memory under fog: Blackout with `--frames 1` and `--frames 5`, 3 seeds each (`ppoB_f1_s*`, `ppoB_f5_s*`),
       compared with `ppo2_po` (3 frames); the 1-frame run also separates vision from memory
 - [ ] Learning-curve figures for every experiment with `plot_curves.py` (mean and spread over seeds)
 - [ ] Held-out opponent test: the battle model against `mcts dqn_fo random`, 50 games, both boards
