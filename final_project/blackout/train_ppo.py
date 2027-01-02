@@ -62,7 +62,7 @@ RUNS = Path(__file__).resolve().parents[1] / "runs_ppo"
 
 def make_env(rank: int, seed: int, pool, max_turns: int, rewards=None, models=None,
              self_play_prob: float = 0.0, self_play_keep: int = 5, frames: int = 1,
-             env_kind: str = "hisss", radius=5, board: int = 11):
+             env_kind: str = "hisss", radius=5, board: int = 11, train_safety: int = 0):
     """Top-level factory so SubprocVecEnv can pickle it (needed on Windows)."""
     def _init():
         from .opponents import OpponentPool
@@ -73,7 +73,7 @@ def make_env(rank: int, seed: int, pool, max_turns: int, rewards=None, models=No
         if course:
             from .course_env import CourseEnv
             env = CourseEnv(opponents=opponents, radius=radius, board=board, max_turns=max_turns,
-                            rewards=rewards, frames=frames)
+                            rewards=rewards, frames=frames, train_safety=train_safety)
         else:
             from .hisss_env import BlackoutEnv
             env = BlackoutEnv(opponents=opponents, max_turns=max_turns, rewards=rewards, frames=frames)
@@ -142,6 +142,9 @@ def main(argv=None):
     p.add_argument("--dummy", action="store_true", help="run envs in one process (debugging)")
     p.add_argument("--frames", type=int, default=1,
                    help="turns of history in the input (1 = original encoder; try 3 for memory under fog)")
+    p.add_argument("--train-safety", type=int, choices=[0, 1, 2], default=0,
+                   help="--env course only: apply this level of the play-time safety filter to the action mask "
+                        "during training (default 0 = off). The checks in progress.csv stay unfiltered")
     sp = p.add_argument_group("self-play (off unless you pass models or --self-play-every)")
     sp.add_argument("--self-play-models", nargs="+", default=[],
                     help="saved PPO .zip files (globs allowed) to put in the opponent pool")
@@ -177,6 +180,8 @@ def main(argv=None):
         p.error("--reward-h2h-risk must be >= 0 (it is subtracted from the reward)")
     if a.reward_h2h_risk > 0 and not course:
         p.error("--reward-h2h-risk is only supported with --env course")
+    if a.train_safety and not course:
+        p.error("--train-safety is only supported with --env course")
     rewards = build_rewards(a)
     
     kind = "ppo" if a.self_play_greedy else "ppo_sample"
@@ -207,7 +212,7 @@ def main(argv=None):
     (out / "args.json").write_text(json.dumps(config, indent=2))
 
     fns = [make_env(i, a.seed, a.pool, a.max_turns, rewards, sp_models, a.self_play_prob, a.self_play_keep,
-                    a.frames, a.env, radius, a.board) for i in range(a.envs)]
+                    a.frames, a.env, radius, a.board, a.train_safety) for i in range(a.envs)]
     venv = VecMonitor(DummyVecEnv(fns) if a.dummy or a.envs == 1 else SubprocVecEnv(fns))
 
     try:
@@ -313,6 +318,8 @@ def main(argv=None):
     if sp_models or a.self_play_every:
         print(f"  self-play: {len(sp_models)} saved models, snapshot every {a.self_play_every or '-'} steps, "
               f"seat prob {a.self_play_prob}", flush=True)
+    if a.train_safety:
+        print(f"  safety filter during training: level {a.train_safety}", flush=True)
     if rewards:
         print(f"  reward shaping: {rewards}", flush=True)
     try:

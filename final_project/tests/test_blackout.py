@@ -271,3 +271,60 @@ class TestSafetyLookahead(unittest.TestCase):
                 two = safety_mask(view, None, base, level=2)
                 self.assertTrue(two.any())
                 self.assertFalse((two & ~one).any())
+
+
+@unittest.skipUnless(importlib.util.find_spec("gymnasium"), "gymnasium not installed")
+class TestTrainSafety(unittest.TestCase):
+    """``CourseEnv(train_safety=...)``: the safety filter on the learner's action mask in training."""
+
+    @staticmethod
+    def _moves(level, req):
+        from final_project.blackout.course_env import CourseEnv
+        env = CourseEnv(radius=5, train_safety=level)
+        _, mask = env._observe_me(req)
+        return [MOVES[i] for i in np.flatnonzero(mask)]
+
+    def test_default_is_off(self):
+        from unittest import mock
+        from final_project.blackout import course_env
+        env = course_env.CourseEnv(radius=5)
+        self.assertEqual(env.train_safety, 0)
+        with mock.patch.object(course_env, "safety_mask", side_effect=AssertionError("filter used while off")):
+            env.reset(seed=0)
+            env.step(int(np.flatnonzero(env.action_masks())[0]))
+
+    def test_risky_moves_are_removed(self):
+        # Same positions as TestSafetyMask (level 1) and TestSafetyLookahead (level 2).
+        pocket = request([(5, 5), (5, 4), (5, 3)], opp_body=[(4, 6), (3, 6), (3, 5), (3, 4), (4, 4)])
+        self.assertEqual(self._moves(0, pocket), ["up", "right", "left"])
+        self.assertEqual(self._moves(1, pocket), ["right"])
+        corner = TestSafetyLookahead._corner_request()
+        self.assertEqual(self._moves(1, corner), ["up", "right"])
+        self.assertEqual(self._moves(2, corner), ["right"])
+
+    def test_full_games_use_the_filter_and_always_leave_a_move(self):
+        from unittest import mock
+        from final_project.blackout import course_env
+        for level in (1, 2):
+            calls = []
+            real = course_env.safety_mask
+
+            def spy(view, memory, mask, level=1):
+                out = real(view, memory, mask, level=level)
+                calls.append((level, np.array(mask, dtype=bool), np.array(out, dtype=bool)))
+                return out
+
+            with mock.patch.object(course_env, "safety_mask", spy):
+                env = course_env.CourseEnv(radius=5, train_safety=level)
+                env.reset(seed=0)
+                self.assertEqual(len(calls), 1)                 # reset is filtered too
+                for _ in range(600):
+                    self.assertTrue(np.array_equal(env.action_masks(), calls[-1][2]))
+                    _, _, term, trunc, _ = env.step(int(np.flatnonzero(env.action_masks())[0]))
+                    if term or trunc:
+                        break
+            self.assertTrue(term or trunc)
+            for used, base, out in calls:
+                self.assertEqual(used, level)
+                self.assertFalse((out & ~base).any())           # only removes moves
+                self.assertTrue(out.any() or not base.any())    # never removes the last one
